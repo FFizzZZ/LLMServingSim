@@ -525,6 +525,7 @@ class Scheduler:
         decode_k_list = []
         decode_q_lens = []
         scheduled_tokens = {}
+        computed_tokens = {}
         spec_scheduled = {}
         pd_kv_send_tokens = 0
 
@@ -573,8 +574,13 @@ class Scheduler:
             # vLLM advances num_computed_tokens at schedule time
             # (_update_after_schedule), not at completion. With pp_size > 1 two
             # batches can be in flight, and advancing late would let the same
-            # tokens be scheduled twice.
-            req.num_computed_tokens = computed_before + num_new
+            # tokens be scheduled twice. Snapshot the batch's own end position
+            # for add_done, for the same reason as scheduled_tokens and
+            # spec_scheduled: a later schedule() advances req.num_computed_tokens
+            # while this batch is still in flight.
+            computed_after = computed_before + num_new
+            computed_tokens[req.id] = computed_after
+            req.num_computed_tokens = computed_after
 
         recall_bytes, write_through_bytes = self.kv.take_traffic()
 
@@ -589,6 +595,7 @@ class Scheduler:
         batch.fired.append(sys)
         batch.requests.extend(req for req, _, _ in scheduled)
         batch.scheduled_tokens = scheduled_tokens
+        batch.computed_tokens = computed_tokens
         batch.spec_scheduled = spec_scheduled
         # Written down to a victim tier off the critical path, so it carries no
         # latency -- but the bytes still cost DRAM energy.
@@ -654,8 +661,8 @@ class Scheduler:
                 # entry the first pass already freed.
                 continue
             num_new = batch.scheduled_tokens[req.id]
-            # num_computed_tokens was already advanced at schedule time.
-            prefill_done_now = req.is_init and req.num_computed_tokens >= req.original_input
+            computed_after = batch.computed_tokens[req.id]
+            prefill_done_now = req.is_init and computed_after >= req.original_input
 
             if prefill_done_now:
                 # TTFT is recorded exactly once. A resumed request has is_init
@@ -664,7 +671,7 @@ class Scheduler:
                 req.set_ttft(finish)
                 prompt_t += num_new + req.prefix_cache_hit
                 if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
+                    self.kv.cache_blocks(req, computed_after)
                 if self.pd_type == "prefill":
                     # The prefill instance ran through lm_head and the sampler, so
                     # the first output token exists: advance the reached length or
@@ -682,12 +689,12 @@ class Scheduler:
                 # Chunk of a prefill, or a resumed request catching up.
                 prompt_t += num_new
                 if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
+                    self.kv.cache_blocks(req, computed_after)
 
             # A token is produced exactly when the request has caught up to the
             # length it had reached. A resumed request recomputing its history
             # has not, so it stays silent until it does.
-            if req.num_computed_tokens >= req.num_tokens_reached:
+            if computed_after >= req.num_tokens_reached:
                 # Speculative decoding commits the bonus token plus whatever
                 # prefix of the draft the target accepted, and rolls the
                 # rejected slots back -- vLLM's
@@ -700,6 +707,7 @@ class Scheduler:
                 if n_draft:
                     accepted = self.spec.draw(n_draft)
                     req.num_computed_tokens -= (n_draft - accepted)
+                    computed_after -= (n_draft - accepted)
                     self.spec_drafted += n_draft
                     self.spec_accepted += accepted
                     self.spec_steps += 1
@@ -719,12 +727,12 @@ class Scheduler:
                 if not prefill_done_now:
                     req.add_itl(finish)
                 if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
+                    self.kv.cache_blocks(req, computed_after)
 
             if req.num_tokens_reached >= req.output:
                 self.logger.info("Request #%d is done", req.id)
                 if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
+                    self.kv.cache_blocks(req, computed_after)
                 self.kv.free(req)
                 req.add_latency(finish)
                 self._retire(req)
