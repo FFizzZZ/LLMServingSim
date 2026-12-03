@@ -86,8 +86,11 @@ Edit the root `CHANGELOG.md`; the website page is generated from it.
 
 - Add pending changes under `Unreleased`. Use each applicable heading once:
   `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`.
-- Write one or two sentences per user-visible change. Merge related entries
-  into the final behavior rather than appending a new account of every commit.
+- Write one or two short sentences per user-visible change, at most about six
+  wrapped lines: what users see now and what was wrong before. Leave internal
+  class and field names to the guides. Merge related entries into the final
+  behavior rather than appending a new account of every commit, and omit
+  failures that never reached `main`.
 - Cross-check commits and the net code diff since the previous release, including
   changed submodules. Existing notes may omit changes; reverted experiments must
   not be presented as current features.

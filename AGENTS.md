@@ -2882,6 +2882,11 @@ Do not promise an output length or EOS behavior from the penalty alone.
   Consolidate related Unreleased entries into short, user-facing summaries;
   retain migration requirements, limitations and contributor credit. Link to
   guides for implementation details instead of accumulating per-commit stories.
+  Write each entry as one or two short sentences, at most about six wrapped
+  lines, as in the
+  [entry guidelines](docs/docs/contributor/pr-workflow.md#changelog-entries):
+  what users see now and what was wrong before. Leave internal class and field
+  names to the guides, and omit failures that never reached `main`.
   Preserve published release records when tidying pending changes.
 - When consolidating release notes, compare commits and the net code diff since
   the previous release, including changed submodules. The old changelog is not
