@@ -61,6 +61,12 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) co
 
 ### Fixed
 
+- Give each node's PIM channels their own queues in ASTRA-Sim's memory
+  backend. With attention offloading on several nodes, one node's PIM work
+  could wait behind another's, and more nodes than channels crashed the run.
+  Nodes with different PIM channel counts are now rejected before the run
+  starts. See [PIM offload](https://llmservingsim.ai/docs/simulator/specialized/pim-offload)
+  ([#94](https://github.com/casys-kaist/LLMServingSim/issues/94)).
 - Snapshot each batch's computed token count at schedule time. At
   `pp_size > 1`, `add_done` read the progress of a later batch still in flight,
   so a chunked prefill could emit tokens, finish, hand off to P/D decode or

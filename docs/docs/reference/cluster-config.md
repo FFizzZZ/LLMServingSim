@@ -567,6 +567,9 @@ Structural, in `config_builder.py`:
   `mem_size`, `mem_bw`, `mem_latency`. The same three keys are required in
   ordinary `cpu_mem` and, if present, `cxl_mem`; the PIM path instead derives
   CPU-memory bandwidth and latency from `pim_config`.
+- With attention offloading, every node must have the same number of PIM
+  channels: `cpu_mem.mem_size` divided by its `pim_config`'s per-channel
+  capacity.
 - `num_npus == tp_size * pp_size`, and `pp_size <= num_hidden_layers`.
 - `dp_group` must be a string or `null`, and all instances sharing one
   `dp_group` must agree on `tp_size`, `pp_size` **and** `ep_size`.

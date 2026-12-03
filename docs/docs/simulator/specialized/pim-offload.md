@@ -112,6 +112,13 @@ It does not assign channels by a fixed attention-head index formula.
 The emitter wraps each channel's work in `PIM <channel>` markers and closes
 the group with `PIM END`; ASTRA-Sim models the channel branches in parallel.
 
+ASTRA-Sim's memory backend keeps one FIFO queue for each channel of each
+node. Work on the same channel of one node runs in order; different channels
+and different nodes run independently. The backend takes a single channel
+count, bandwidth and latency, from node 0, for every node. With attention
+offloading, every node must therefore have the same number of channels, and
+cluster construction rejects a config that mixes them, before the run starts.
+
 ## KV cache in PIM memory
 
 When PIM offload is on, KV blocks live in PIM memory (per-channel)
