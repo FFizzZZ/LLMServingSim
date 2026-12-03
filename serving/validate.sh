@@ -156,6 +156,9 @@ SCENARIOS=(
     # --- PIM offloading ---
     "pim|--cluster-config $C/single_node_pim_instance.json --enable-attn-offloading --dataset $TRACE --num-reqs 10"
     "pim_sub_batch|--cluster-config $C/single_node_pim_instance.json --enable-attn-offloading --enable-sub-batch-interleaving --dataset $TRACE --num-reqs 10"
+    # All nodes share one ASTRA-Sim memory backend, so only a multi-node run
+    # shows whether each node's PIM channels get their own queues (#94).
+    "pim_dual_node|--cluster-config $C/dual_node_pim_instance.json --enable-attn-offloading --dataset $TRACE --num-reqs 10"
 
     # --- power modelling ---
     "power|--cluster-config $C/single_node_power_instance.json --dataset $TRACE --num-reqs 10 --log-interval 0.1"

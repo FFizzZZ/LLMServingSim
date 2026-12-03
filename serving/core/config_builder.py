@@ -450,6 +450,7 @@ def build_cluster_config(astra_sim, cluster_config_path, enable_local_offloading
     node_id = 0
     inst_id = 0
     pim_models = [None for _ in range(num_nodes)]
+    pim_channel_counts = []
 
     for node_config in nodes:
         num_instances = node_config["num_instances"]
@@ -504,6 +505,23 @@ def build_cluster_config(astra_sim, cluster_config_path, enable_local_offloading
 
             # overwrite cpu_mem config with pim config
             pim_config = pim_model.get_config()
+
+            # ASTRA-Sim's remote memory takes one PIM channel count, bandwidth
+            # and latency, from node 0 (memory_config["remote_mem"] below), while
+            # each node's trace addresses its own channels. A node with more
+            # channels would name queues the backend does not have; one with
+            # fewer would be timed with node 0's bandwidth.
+            node_pim_channels = int(cpu_mem["mem_size"] // pim_config["dimm_size"])
+            pim_channel_counts.append(node_pim_channels)
+            if node_pim_channels != pim_channel_counts[0]:
+                raise ValueError(
+                    "Attention offloading needs the same number of PIM channels on every "
+                    f"node, but node {node_id} has {node_pim_channels} and node 0 has "
+                    f"{pim_channel_counts[0]}. A node's channel count is cpu_mem.mem_size "
+                    "divided by its pim_config's DIMM size, and ASTRA-Sim's memory backend "
+                    "uses node 0's channel count, bandwidth and latency for every node. "
+                    "Give every node the same cpu_mem.mem_size and pim_config."
+                )
 
             for key in ["mem_bw", "mem_latency"]:
                 if key in cpu_mem:

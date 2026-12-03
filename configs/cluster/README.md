@@ -328,6 +328,7 @@ TP because only `tp1` is profiled for those three — see
 | `single_node_tp_pp_instance.json` | Single node, 4 GPUs as `tp=2 x pp=2` |
 | `single_node_moe_pp_instance.json` | Single node, MoE on 4 GPUs as `tp=2 x pp=2` with `ep=2` |
 | `dual_node_multi_instance.json` | Two nodes, two instances each |
+| `dual_node_pim_instance.json` | Two nodes, each a copy of `single_node_pim_instance.json`, sharing one PIM memory backend |
 | `dual_node_moe_dp_ep_intra_inter_instance.json` | Two-node MoE DP+EP example with per-dimension intra/inter link settings |
 | `single_node_hybrid_instance.json` | Qwen3.8-27B on one GPU — gated DeltaNet interleaved with full attention. The one modern family that fits a single 96 GB card (50 GiB in bf16) |
 | `single_node_hybrid_tp_instance.json` | Qwen3.8-27B at TP=2. The recurrent state is TP-sharded, so this is not just a narrower dense layer |

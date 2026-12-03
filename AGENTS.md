@@ -1690,7 +1690,12 @@ sampler_291  25933        LOCAL        2565120       LOCAL         0            
 - `misc`: `NONE` or batch tag for sub-batch interleaving (`BATCH_1`, `BATCH_2`)
 - First layer (embedding) input comes from `REMOTE` (CPU → NPU), last layer (sampler) output goes to `REMOTE` (NPU → CPU)
 - MoE uses `EXPERT {i}` / `EXPERT END` markers (comm_type on EXPERT line can include dimension scoping)
-- PIM uses `PIM {channel}` / `PIM END` markers
+- PIM uses `PIM {channel}` / `PIM END` markers. Rows inside them address
+  `REMOTE:{node}.{channel}`, and ASTRA-Sim's memory backend keeps one FIFO
+  queue per (node, channel). It takes one channel count, bandwidth and latency
+  from node 0, so `config_builder.py` rejects attention offloading on nodes with
+  different PIM channel counts. `pim_dual_node` is the only multi-node PIM
+  scenario; single-node runs cannot show cross-node queue sharing (#94)
 
 ### Performance DB and latency lookup
 The simulator loads per-category CSVs via `_load_perf_db()` and dispatches
