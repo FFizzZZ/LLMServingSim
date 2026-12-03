@@ -58,6 +58,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) co
 - Let an explicit `--spec-acceptance-rate` replace a model's published
   per-position curve instead of being paired with it, so `DECAY` ramps around
   the given rate.
+- Keep each changelog entry to one or two short sentences, at most about six
+  lines, without internal class or field names or failures that never reached
+  `main`. See the
+  [entry guidelines](https://llmservingsim.ai/docs/contributor/pr-workflow#changelog-entries).
 
 ### Fixed
 
