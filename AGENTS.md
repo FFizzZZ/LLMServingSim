@@ -3115,6 +3115,11 @@ emitted, and the stacks are 60-78 deep.
   of the same instance or DP group have been handed out, unless you pass
   `--keep-inputs` (or `--save-trace-text`, which implies it), either of which
   can leave gigabytes behind
+- **Don't read ASTRA-Sim's stdout without checking for EOF.** Once the backend
+  exits, `readline()` returns `""` on every call, so a loop waiting for a prompt
+  spins forever with no output (#95). `Controller` raises with the exit status
+  and the last lines of both streams; stderr goes to `<inputs_root>/astra-sim.stderr`
+  rather than a pipe that nothing reads
 - **Don't use machine-specific absolute paths** in configs or code — use relative paths
   rooted at the repo
 - **Don't add `getattr` fallbacks** for Request attributes — initialize all attributes

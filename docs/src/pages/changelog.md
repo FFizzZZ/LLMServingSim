@@ -68,6 +68,12 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) co
 
 ### Fixed
 
+- Stop with an error when ASTRA-Sim exits before the simulation finishes,
+  showing its exit status or signal and the end of its stdout and stderr.
+  The simulator used to spin at 100% CPU with no output after a backend crash,
+  error exit or kill. See
+  [Troubleshooting](https://llmservingsim.ai/docs/getting-started/troubleshooting#astra-sim-exited-before-the-simulation-finished)
+  ([#95](https://github.com/casys-kaist/LLMServingSim/issues/95)).
 - Give each node's PIM channels their own queues in ASTRA-Sim's memory
   backend. With attention offloading on several nodes, one node's PIM work
   could wait behind another's, and more nodes than channels crashed the run.

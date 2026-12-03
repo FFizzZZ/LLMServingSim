@@ -887,7 +887,7 @@ def main():
     print_rule()
 
     # Controller for astra-sim process communication
-    controller = Controller(total_npu)
+    controller = Controller(total_npu, stderr_path=os.path.join(run_paths.inputs_root, "astra-sim.stderr"))
     # Global Request Router
     router = Router(num_instances, schedulers, num_req, request_routing_policy)
     # Power Modeling if enabled
@@ -952,7 +952,12 @@ def main():
         astra_args.append("--end-npu-ids="+end_npu_ids)
     if network_backend == 'ns3':
         astra_args.append("--logical-topology-configuration="+astra_sim+"/inputs/logical_topology/logical_8nodes_1D.json")
-    p = subprocess.Popen(astra_args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    # stderr goes to a file in the run directory, not a pipe: nothing reads it
+    # during the run, so a full pipe would block ASTRA-Sim, and the file is
+    # what Controller quotes if ASTRA-Sim exits early (#95). It is removed
+    # with the run directory whenever that is cleaned up.
+    with open(controller.stderr_path, "w") as astra_stderr:
+        p = subprocess.Popen(astra_args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=astra_stderr, universal_newlines=True)
 
     # DP group synchronization: defer trace generation until all members have scheduled
     # dp_groups maps dp_group_name -> list of instance_ids
@@ -1617,6 +1622,10 @@ def main():
         print(f"Saving each request's information to output file: {output_file}")
         for i in range(num_instances):
             schedulers[i].save_output(output_file, is_append=False if i == 0 else True)
+
+    # ASTRA-Sim still has astra-sim.stderr in the run directory open while it
+    # shuts down after its final lines; reap it before removing that directory.
+    p.wait()
 
     # --save-trace-text writes the text into the run directory, so keeping it
     # is implied: producing the text and then deleting it would be pointless.

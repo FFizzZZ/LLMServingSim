@@ -1,4 +1,6 @@
 import re
+import signal
+from collections import deque
 from .logger import get_logger
 
 # ASTRA-Sim's per-iteration report, the one line of its stdout the frontend
@@ -9,11 +11,16 @@ _ITERATION_RE = re.compile(
     r"exposed communication (\d+) cycles."
 )
 
+# How many of ASTRA-Sim's last stdout and stderr lines an exit error shows.
+_TAIL_LINES = 20
+
 
 class Controller():
-    def __init__(self, total_num):
+    def __init__(self, total_num, stderr_path=None):
         self.end_dict = {}
         self.total_num = total_num
+        # File that receives ASTRA-Sim's stderr; quoted by _backend_exit_error.
+        self.stderr_path = stderr_path
         self.logger = get_logger(self.__class__)
         for i in range(total_num):
             self.end_dict[i] = -1
@@ -30,6 +37,8 @@ class Controller():
         out = [""]
         while "Waiting" not in out[-1] and out[-1] != "Checking Non-Exited Systems ...\n":
             line = p.stdout.readline()
+            if line == "":
+                raise self._backend_exit_error(p, out)
             # For debugging
             # print(line, end='')
             out.append(line)
@@ -38,7 +47,10 @@ class Controller():
     def check_end(self, p):
         out = ["",""]
         while out[-2] != "All Request Has Been Exited\n" and out[-2] != "ERROR: Some Requests Remain\n":
-            out.append(p.stdout.readline())
+            line = p.stdout.readline()
+            if line == "":
+                raise self._backend_exit_error(p, out)
+            out.append(line)
             p.stdout.flush()
         print(out[-4], end='')
         print(out[-2], end='')
@@ -47,9 +59,54 @@ class Controller():
     def write_flush(self, p, input):
         # For debugging
         # print(input)
-        p.stdin.write(input+'\n')
-        p.stdin.flush()
+        try:
+            p.stdin.write(input+'\n')
+            p.stdin.flush()
+        except BrokenPipeError:
+            raise self._backend_exit_error(p, []) from None
         return
+
+    def _backend_exit_error(self, p, stdout_lines):
+        """Build the error that stops a run whose ASTRA-Sim exited early.
+
+        ``readline()`` returns "" only at EOF, and a write fails with
+        ``BrokenPipeError`` only once the backend has closed its stdin, so
+        either way ASTRA-Sim is gone: crashed, exited on an error or killed.
+        Reading on returned "" forever without blocking, so the frontend spun
+        at 100% CPU and printed nothing (#95).
+
+        ASTRA-Sim reports errors on both streams. Its spdlog loggers write to
+        stdout (and to ``astra-sim/log/``); ``std::cerr``, ``assert`` and the
+        memory backend write to stderr, which goes to ``self.stderr_path``.
+        """
+        try:
+            p.stdin.close()
+        except BrokenPipeError:
+            pass
+        # Drain stdout before waiting, so a backend still flushing into a full
+        # pipe cannot block wait(). The write path has not read what ASTRA-Sim
+        # printed after its last prompt; the read path is already at EOF.
+        stdout_lines = [line for line in list(stdout_lines) + p.stdout.readlines() if line]
+        status = p.wait()
+        if status < 0:
+            try:
+                how = f"was killed by {signal.Signals(-status).name}"
+            except ValueError:
+                how = f"was killed by signal {-status}"
+        else:
+            how = f"exited with status {status}"
+        message = [f"ASTRA-Sim {how} before the simulation finished."]
+        if self.stderr_path is not None:
+            try:
+                with open(self.stderr_path, errors="replace") as f:
+                    stderr_lines = list(deque(f, maxlen=_TAIL_LINES))
+            except OSError:
+                stderr_lines = []
+            message.append(f"Last stderr lines (full output: {self.stderr_path}):")
+            message += ["  " + line.rstrip("\n") for line in stderr_lines] or ["  (empty)"]
+        message.append("Last stdout lines (backend logs: astra-sim/log/):")
+        message += ["  " + line.rstrip("\n") for line in stdout_lines[-_TAIL_LINES:]] or ["  (empty)"]
+        return RuntimeError("\n".join(message))
 
     def parse_output(self, output):
         match = _ITERATION_RE.search(output)

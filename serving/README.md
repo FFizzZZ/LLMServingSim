@@ -555,7 +555,9 @@ and storage.
 ### `controller.py`
 
 Manages the IPC protocol with the ASTRA-Sim subprocess. Writes workload graph paths to
-ASTRA-Sim stdin and parses iteration timing from stdout.
+ASTRA-Sim stdin and parses iteration timing from stdout. ASTRA-Sim's stderr goes to
+`astra-sim.stderr` in the run directory. If ASTRA-Sim exits before the run finishes,
+the controller raises an error with its exit status and the last lines of both streams.
 
 ### `graph_generator.py`
 

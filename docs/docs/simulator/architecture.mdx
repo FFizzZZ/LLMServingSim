@@ -196,6 +196,10 @@ The protocol is a handful of commands on the Python → C++ direction:
 - `done`: this instance is idle.
 - `exit`: shut down.
 
+If ASTRA-Sim exits before `exit`, the frontend stops with an error that gives
+its exit status and the last lines of its stdout and stderr. ASTRA-Sim's stderr
+goes to `astra-sim.stderr` in the run directory, which a failed run keeps.
+
 The frontend and the binary have to match, since an older binary compares
 the answer to `"pass"` exactly and would read `pass 12345` as a workload
 path. Rebuild after changing either side.
