@@ -180,7 +180,9 @@ class Batch:
         # ``schedule()`` while this batch is still in flight, and that call
         # rewrites the request's own fields for the step it is building.
         self.scheduled_tokens = None
+        self.computed_tokens = {}
         self.spec_scheduled = {}
+        self.preemptions = {}
     def log(self):
         print("-------------------------Batch Log------------------------")
         for key in self.__dict__.keys():

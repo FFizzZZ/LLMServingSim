@@ -26,6 +26,8 @@ saturated_no_reserve 20825317352
 saturated_cpu_pool 20577059351
 saturated_block_size_64 20700035162
 saturated_wide_batch 20700436966
+saturated_pp 20480754190
+saturated_pp_spec 9501605479
 routing_rr 1673009643
 routing_rand 1674981387
 expert_routing_rr 1718185301
@@ -43,9 +45,9 @@ moe_dp_tp 3262645721
 moe_dp_pp 2015406001
 moe_dp_tp_pp 1730954266
 dual_node_moe_dp_ep 1475884259
-dp_pp_uneven 14587370533
-moe_dp_pp_uneven 8771488360
-moe_dp_tp_pp_uneven 11598613574
+dp_pp_uneven 14616619385
+moe_dp_pp_uneven 8585408279
+moe_dp_tp_pp_uneven 11565710403
 moe_dp_ep_uneven 15970244339
 pd 1662365757
 pd_per_instance_config 1662365757

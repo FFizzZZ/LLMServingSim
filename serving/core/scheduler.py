@@ -324,13 +324,22 @@ class Scheduler:
         """
         if cutoff is None:
             cutoff = self._arrival_cutoff(current)
-        while self.waiting and token_budget > 0:
+        wait_idx = 0
+        while wait_idx < len(self.waiting) and token_budget > 0:
             if len(self.running) >= self.max_num_seqs:
                 break
-            req = self.waiting[0]
+            req = self.waiting[wait_idx]
             if req.arrival > cutoff:
                 # Arrival-sorted, so nothing behind it has arrived either.
                 break
+            if self._has_stale_output_in_flight(req):
+                # Do not resume a preempted request while an earlier-epoch
+                # batch carrying it is still in flight (vLLM #35834 / 0.31):
+                # re-admitting now would overlap its old in-flight state with
+                # new blocks under the same request id. Leave it at the head of
+                # waiting and check later entries until the stale batch drains.
+                wait_idx += 1
+                continue
 
             num_computed = req.num_computed_tokens
             hit_blocks, num_npu_hit, num_lower_hit = [], 0, 0
@@ -373,7 +382,7 @@ class Scheduler:
                 # vLLM breaks here: a waiting request never causes a preemption.
                 break
 
-            self.waiting.pop(0)
+            self.waiting.pop(wait_idx)
             if req.num_preemptions > 0:
                 # Resuming. Whatever neither tier could return has to be
                 # computed again; with no lower tier that is the whole sequence.
@@ -525,11 +534,14 @@ class Scheduler:
         decode_k_list = []
         decode_q_lens = []
         scheduled_tokens = {}
+        computed_tokens = {}
         spec_scheduled = {}
+        preemptions = {}
         pd_kv_send_tokens = 0
 
         for req, num_new, computed_before in scheduled:
             scheduled_tokens[req.id] = num_new
+            preemptions[req.id] = req.num_preemptions
             # Snapshot the draft count for the same reason as the token count:
             # ``req.num_spec_scheduled`` is what *this* step scheduled, and at
             # pp_size > 1 the next ``schedule()`` runs while this batch is in
@@ -573,8 +585,13 @@ class Scheduler:
             # vLLM advances num_computed_tokens at schedule time
             # (_update_after_schedule), not at completion. With pp_size > 1 two
             # batches can be in flight, and advancing late would let the same
-            # tokens be scheduled twice.
-            req.num_computed_tokens = computed_before + num_new
+            # tokens be scheduled twice. Snapshot the batch's own end position
+            # for add_done, for the same reason as scheduled_tokens and
+            # spec_scheduled: a later schedule() advances req.num_computed_tokens
+            # while this batch is still in flight.
+            computed_after = computed_before + num_new
+            computed_tokens[req.id] = computed_after
+            req.num_computed_tokens = computed_after
 
         recall_bytes, write_through_bytes = self.kv.take_traffic()
 
@@ -589,7 +606,9 @@ class Scheduler:
         batch.fired.append(sys)
         batch.requests.extend(req for req, _, _ in scheduled)
         batch.scheduled_tokens = scheduled_tokens
+        batch.computed_tokens = computed_tokens
         batch.spec_scheduled = spec_scheduled
+        batch.preemptions = preemptions
         # Written down to a victim tier off the critical path, so it carries no
         # latency -- but the bytes still cost DRAM energy.
         batch.write_through = write_through_bytes
@@ -654,8 +673,13 @@ class Scheduler:
                 # entry the first pass already freed.
                 continue
             num_new = batch.scheduled_tokens[req.id]
-            # num_computed_tokens was already advanced at schedule time.
-            prefill_done_now = req.is_init and req.num_computed_tokens >= req.original_input
+            computed_after = batch.computed_tokens[req.id]
+            stale = self._is_stale(req, batch)
+            if stale and self.pd_type == "prefill":
+                # Prefill already lost its KV blocks when preempted, so do not
+                # record TTFT, clear is_init, or hand the request to decode.
+                continue
+            prefill_done_now = req.is_init and computed_after >= req.original_input
 
             if prefill_done_now:
                 # TTFT is recorded exactly once. A resumed request has is_init
@@ -663,8 +687,8 @@ class Scheduler:
                 req.is_init = False
                 req.set_ttft(finish)
                 prompt_t += num_new + req.prefix_cache_hit
-                if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
+                if self.enable_prefix_caching and not stale:
+                    self.kv.cache_blocks(req, computed_after)
                 if self.pd_type == "prefill":
                     # The prefill instance ran through lm_head and the sampler, so
                     # the first output token exists: advance the reached length or
@@ -681,13 +705,13 @@ class Scheduler:
             elif num_new > 1:
                 # Chunk of a prefill, or a resumed request catching up.
                 prompt_t += num_new
-                if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
+                if self.enable_prefix_caching and not stale:
+                    self.kv.cache_blocks(req, computed_after)
 
             # A token is produced exactly when the request has caught up to the
             # length it had reached. A resumed request recomputing its history
             # has not, so it stays silent until it does.
-            if req.num_computed_tokens >= req.num_tokens_reached:
+            if computed_after >= req.num_tokens_reached:
                 # Speculative decoding commits the bonus token plus whatever
                 # prefix of the draft the target accepted, and rolls the
                 # rejected slots back -- vLLM's
@@ -699,7 +723,9 @@ class Scheduler:
                 n_draft = batch.spec_scheduled.get(req.id, 0)
                 if n_draft:
                     accepted = self.spec.draw(n_draft)
-                    req.num_computed_tokens -= (n_draft - accepted)
+                    if not stale:
+                        req.num_computed_tokens -= (n_draft - accepted)
+                    computed_after -= (n_draft - accepted)
                     self.spec_drafted += n_draft
                     self.spec_accepted += accepted
                     self.spec_steps += 1
@@ -707,7 +733,8 @@ class Scheduler:
                         self.spec_drafted_per_pos[i] += 1
                     for i in range(min(accepted, len(self.spec_accepted_per_pos))):
                         self.spec_accepted_per_pos[i] += 1
-                req.num_spec_scheduled = 0
+                if not stale:
+                    req.num_spec_scheduled = 0
                 # A verification step commits 1 + accepted tokens at once, which
                 # can run past the requested length. vLLM stops at max_tokens
                 # and discards the excess, so the overshoot is not generated
@@ -718,14 +745,15 @@ class Scheduler:
                 gen_t += committed
                 if not prefill_done_now:
                     req.add_itl(finish)
-                if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
+                if self.enable_prefix_caching and not stale:
+                    self.kv.cache_blocks(req, computed_after)
 
             if req.num_tokens_reached >= req.output:
                 self.logger.info("Request #%d is done", req.id)
-                if self.enable_prefix_caching:
-                    self.kv.cache_blocks(req, req.num_computed_tokens)
-                self.kv.free(req)
+                if self.enable_prefix_caching and not stale:
+                    self.kv.cache_blocks(req, computed_after)
+                if not stale:
+                    self.kv.free(req)
                 req.add_latency(finish)
                 self._retire(req)
                 self.done.append(req)
@@ -740,12 +768,21 @@ class Scheduler:
         del self.inflight[idx]
         return prompt_t, gen_t, end_reqs
 
+    def _is_stale(self, req, batch):
+        """True if ``req`` was preempted after ``batch`` was scheduled."""
+        return batch.preemptions[req.id] != req.num_preemptions
+
+    def _has_stale_output_in_flight(self, req):
+        """True if an earlier-preemption-epoch batch carrying ``req`` is still running."""
+        return any(req in b.requests and self._is_stale(req, b) for b in self.inflight)
+
     def _retire(self, req):
         req.status = RequestStatus.FINISHED
-        try:
-            self.running.remove(req)
-        except ValueError:
-            pass
+        for queue in (self.running, self.waiting):
+            try:
+                queue.remove(req)
+            except ValueError:
+                pass
 
     # ==================== queue management ====================
 

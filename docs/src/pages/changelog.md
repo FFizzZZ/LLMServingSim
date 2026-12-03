@@ -64,6 +64,12 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) co
 
 ### Fixed
 
+- Snapshot each batch's computed token count at schedule time. At
+  `pp_size > 1`, `add_done` read the progress of a later batch still in flight,
+  so a chunked prefill could emit tokens, finish, hand off to P/D decode or
+  cache blocks early. A batch whose request is preempted while it is in flight
+  now delivers its output as stale output, as in vLLM 0.31
+  ([#91](https://github.com/casys-kaist/LLMServingSim/issues/91)).
 - State the MIT License in the website footer and contributor welcome page,
   matching the repository's `LICENSE`; both previously said Apache 2.0.
 - Delay an ASTRA-Sim instance's tail-rank completion report until every rank
