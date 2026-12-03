@@ -269,12 +269,6 @@ especially with MoE + EP or large prefix caches.
 
 **Common causes & fixes:**
 
-- **Read-only backend output paths.** The analytical backend writes to
-  `astra-sim/log/` and `astra-sim/tmp__mem/`, in addition to the selected
-  inputs directory. A read-only source mount needs writable mounts for these
-  output directories; `--inputs-root` alone does not relocate the backend's
-  logs or temporary memory files. Check backend startup errors before treating
-  an apparent wait as a slow simulation.
 - **Block-copy disabled.** For MoE, keep `--enable-block-copy`
   on (the default) to reuse rows for matching block/site sequences.
   This is exact for deterministic BALANCED/RR routing at a fixed batch shape.
@@ -284,6 +278,32 @@ especially with MoE + EP or large prefix caches.
   `--log-level INFO` or `WARNING`.
 - **`--log-interval` too small.** Setting it to `0.1` makes the
   logger run every 100 ms; raise to `1.0` (default) or higher.
+
+## ASTRA-Sim exited before the simulation finished
+
+**Symptom:** The simulator stops with a `RuntimeError` such as
+`ASTRA-Sim exited with status 1 before the simulation finished.`
+
+The message gives ASTRA-Sim's exit status, or the signal that killed it, and
+the last lines of its stderr and stdout. The full stderr is in
+`astra-sim.stderr` under the run directory named in the message, which a failed
+run keeps. ASTRA-Sim's own logs are in `astra-sim/log/`.
+
+**Common causes & fixes:**
+
+- **Read-only backend output paths.** stderr reports that ASTRA-Sim cannot
+  write under `tmp__mem/` or `log/`: `Unable to write tmp file`,
+  `mkdir tmp_mem: Read-only file system`, or
+  `Failed opening file log/log.log for writing` with `SIGABRT`.
+  The analytical backend writes to `astra-sim/log/` and `astra-sim/tmp__mem/`,
+  in addition to the selected inputs directory. A read-only source mount needs
+  writable mounts for these output directories; `--inputs-root` alone does not
+  relocate the backend's logs or temporary memory files.
+- **Killed by `SIGKILL`.** Something outside the simulator stopped ASTRA-Sim,
+  such as the out-of-memory killer. Check `dmesg` or the container's memory
+  limit.
+- **Any other status or signal**, such as `SIGSEGV`: open an issue with the
+  command, the cluster config and the full error message.
 
 ## `masked_mha_available` crash partway through a profile run
 
