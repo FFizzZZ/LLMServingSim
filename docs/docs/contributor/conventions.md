@@ -172,8 +172,10 @@ each cost real debugging time.
   counter, mirroring vLLM's `len(_all_token_ids)`.
 - **`num_computed_tokens` advances at *schedule* time**, as in vLLM's
   `_update_after_schedule`, and `Batch.scheduled_tokens` /
-  `Batch.computed_tokens` are the snapshots `add_done` works from. Advancing
-  it at completion instead lets `pp_size > 1` schedule the same tokens twice.
+  `Batch.computed_tokens` / `Batch.preemptions` are the snapshots `add_done`
+  works from. Advancing it at completion instead lets `pp_size > 1` schedule
+  the same tokens twice, and ignoring `Batch.preemptions` lets stale batches
+  after a preemption corrupt KV caching, spec rollback, or retirement.
 - **Don't add a "preserve the decode state on preemption" special
   case.** `num_computed_tokens = 0` is vLLM's own behaviour and is not
   re-prefill: `free_blocks` keeps the blocks' hashes, so on re-admission

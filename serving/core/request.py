@@ -182,6 +182,7 @@ class Batch:
         self.scheduled_tokens = None
         self.computed_tokens = {}
         self.spec_scheduled = {}
+        self.preemptions = {}
     def log(self):
         print("-------------------------Batch Log------------------------")
         for key in self.__dict__.keys():

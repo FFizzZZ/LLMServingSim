@@ -1820,8 +1820,12 @@ arrival time to avoid busy-looping.
   recomputation as decoding. The trace classifies by **scheduled token count**
   (>1 = prefill chunk, ==1 = decode)
 - `num_computed_tokens` is advanced at **schedule** time, as in vLLM's
-  `_update_after_schedule`. `Batch.scheduled_tokens` and `Batch.computed_tokens` are the
-  snapshots `add_done` works from. Advancing at completion instead lets `pp_size > 1` schedule the same tokens twice
+  `_update_after_schedule`. `Batch.scheduled_tokens`, `Batch.computed_tokens`, and
+  `Batch.preemptions` are the snapshots `add_done` works from. Advancing at completion
+  instead lets `pp_size > 1` schedule the same tokens twice, and reading stale pre-preemption
+  batches without `Batch.preemptions` (`_is_stale`) hits `cache_blocks` `KeyError`,
+  negative `num_computed_tokens` on spec rollback, double completion, premature resume, and
+  stale P/D prefill handoff
 - `num_tokens_reached` (prompt + generated) must never be derived from
   `num_computed_tokens`: preemption resets the latter to 0
 - Preemption is vLLM verbatim, including `num_computed_tokens = 0`. That is **not**
@@ -3135,11 +3139,12 @@ emitted, and the stacks are 60-78 deep.
   so any batch the start NPU cannot claim deadlocks silently
 - **Don't keep per-batch scheduler state on a `Request`.** If `add_done` reads
   it, it belongs in the `Batch`, snapshotted at build time like
-  `scheduled_tokens`, `computed_tokens`, and `spec_scheduled`. At `pp_size > 1` the next
-  `schedule()` runs while the batch is in flight and rewrites the request's
+  `scheduled_tokens`, `computed_tokens`, `spec_scheduled`, and `preemptions`. At `pp_size > 1` the next
+  `schedule()` runs while the batch is in flight and rewrites (or, on preemption, resets) the request's
   fields for the step it is building, so `add_done` reads the wrong step's
-  values. That deadlocked every speculative `pp_size > 1` run, retired chunked
-  `pp_size > 1` prefills early, and is invisible at `pp_size == 1`
+  values or applies a stale batch to freshly reset preemption state. That deadlocked every
+  speculative `pp_size > 1` run, retired chunked `pp_size > 1` prefills early, crashed on
+  preemption during in-flight batches, and is invisible at `pp_size == 1`
 - **Don't give a DP group one slot per member anywhere.** `dp_pending[dg][inst]` and
   `dp_ready_workloads[npu]` are both FIFOs because at `pp_size > 1` a member has up to
   `pp_size` batches outstanding. Three separate hangs came from single slots: the second

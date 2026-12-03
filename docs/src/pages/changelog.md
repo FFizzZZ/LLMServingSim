@@ -65,11 +65,15 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) co
 ### Fixed
 
 - Snapshot each batch's post-step computed token count (`Batch.computed_tokens`)
-  at schedule time and read it in `Scheduler.add_done` instead of live
-  `req.num_computed_tokens`. At `pp_size > 1`, an overlapping later chunk could
-  advance `req.num_computed_tokens` while an earlier chunk was still in flight,
-  causing premature TTFT, early token emission/completion, premature P/D
-  prefill handoff, and early block caching on the earlier batch
+  and preemption count (`Batch.preemptions`) at schedule time instead of reading
+  live `req.num_computed_tokens` in `Scheduler.add_done`. At `pp_size > 1`, an
+  overlapping later chunk could advance `req.num_computed_tokens` while an
+  earlier chunk was still in flight, causing premature TTFT, early token
+  emission/completion, premature P/D prefill handoff, and early block caching on
+  the earlier batch; preempting a request while an earlier batch was still in
+  flight could also crash `cache_blocks`, make speculative rollback drive
+  `num_computed_tokens` negative, double-complete finished requests, resume a
+  request before its stale batch drained, or emit a stale P/D prefill handoff
   ([#91](https://github.com/casys-kaist/LLMServingSim/issues/91)).
 - State the MIT License in the website footer and contributor welcome page,
   matching the repository's `LICENSE`; both previously said Apache 2.0.
