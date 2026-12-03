@@ -62,15 +62,17 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) co
 ### Fixed
 
 - Give each node's PIM channels their own queues in ASTRA-Sim's memory
-  backend. With attention offloading on more than one node, a node's PIM work
-  could queue behind another node's channels, and a cluster with more nodes
-  than PIM channels per node crashed ASTRA-Sim and left the run waiting.
-  Single-node results are unchanged. Every node must now have the same number
-  of PIM channels; a cluster that mixes channel counts is rejected before the
-  run starts, because the backend applies node 0's channel count, bandwidth
-  and latency to every node. See
-  [PIM offload](https://llmservingsim.ai/docs/simulator/specialized/pim-offload)
+  backend. With attention offloading on several nodes, one node's PIM work
+  could wait behind another's, and more nodes than channels crashed the run.
+  Nodes with different PIM channel counts are now rejected before the run
+  starts. See [PIM offload](https://llmservingsim.ai/docs/simulator/specialized/pim-offload)
   ([#94](https://github.com/casys-kaist/LLMServingSim/issues/94)).
+- Snapshot each batch's computed token count at schedule time. At
+  `pp_size > 1`, `add_done` read the progress of a later batch still in flight,
+  so a chunked prefill could emit tokens, finish, hand off to P/D decode or
+  cache blocks early. A batch whose request is preempted while it is in flight
+  now delivers its output as stale output, as in vLLM 0.31
+  ([#91](https://github.com/casys-kaist/LLMServingSim/issues/91)).
 - State the MIT License in the website footer and contributor welcome page,
   matching the repository's `LICENSE`; both previously said Apache 2.0.
 - Delay an ASTRA-Sim instance's tail-rank completion report until every rank

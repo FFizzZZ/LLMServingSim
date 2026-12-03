@@ -114,6 +114,8 @@ SCENARIOS=(
     # unsaturated they allocate differently and compute exactly the same thing.
     "saturated_block_size_64|--cluster-config $C/single_node_single_instance.json --npu-memory-utilization 0.18 --block-size 64 --dataset $SG_L --num-reqs 20"
     "saturated_wide_batch|--cluster-config $C/single_node_single_instance.json --npu-memory-utilization 0.18 --max-num-batched-tokens 8192 --max-num-seqs 512 --dataset $SG_L --num-reqs 20"
+    "saturated_pp|--cluster-config $C/single_node_pp_instance.json --npu-memory-utilization 0.06 --dataset $SG_L --num-reqs 20"
+    "saturated_pp_spec|--cluster-config $C/single_node_pp_instance.json --npu-memory-utilization 0.06 --no-enable-prefix-caching --num-speculative-tokens 3 --spec-acceptance-rate 0.5 --dataset $SG_L --num-reqs 20"
 
     # --- routing policies ---
     "routing_rr|--cluster-config $C/single_node_multi_instance.json --request-routing-policy RR --dataset $TRACE --num-reqs 10"
