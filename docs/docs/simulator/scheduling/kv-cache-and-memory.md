@@ -30,19 +30,8 @@ blocks before its prefix blocks. Cached blocks remain indexed until an
 allocation reuses them; releasing a request does not discard its cached hash.
 This follows the ordinary native vLLM block-release path.
 
-Previously, every released block went to the tail. Under memory pressure that
-could evict a useful cached prefix while uncached free blocks remained farther
-back in the queue. Reusing uncached blocks first changes cache hits and Prefill
-work, so this is an allocator behavior correction rather than a result-preserving
-refactor. It does not add a scheduler branch or a cache policy option.
-
-The existing `saturated`, `saturated_no_reserve`, `saturated_cpu_pool`,
-`saturated_block_size_64`, `saturated_wide_batch` and `saturated_pp` clock
-baselines reflect the corrected reuse order. The prefix-caching-off control retains its previous
-clock. The recorded RTX4090/Llama-3.1-8B simulation CSV, log, summary and plots
-are regenerated together; the other four recorded benchmark results remain
-unchanged. See [validating changes](/docs/contributor/validating-changes) for
-reviewing intentional baseline changes.
+Uncached free blocks are always reused before cached ones, so an
+allocation evicts a cached prefix only when no uncached free block remains.
 
 ## Memory tiers
 

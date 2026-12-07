@@ -342,13 +342,6 @@ free-generation mode). Per-percentile breakdowns
 (P50 / P90 / P95 / P99) live in each
 `bench/examples/<hardware>/<model>/validation/summary.txt`.
 
-The uncached-first KV release correction refreshes the RTX4090/Llama-3.1-8B
-simulation CSV, log, summary and plots together with their digest baselines.
-The recorded vLLM reference and cluster configuration are unchanged. The
-other four stored benchmark results retain their previous values. See the
-[KV reuse guide](../docs/docs/simulator/scheduling/kv-cache-and-memory.md#block-release-and-reuse)
-for the allocator behavior and affected clock scenarios.
-
 Reproducing a canonical example:
 
 ```bash
